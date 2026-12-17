@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>社内研修の申し込み</title>
+<style>
+body{font-family:Meiryo,"Hiragino Sans",sans-serif;margin:24px auto;max-width:1100px;font-size:18px;color:#1f2937}
+h1{font-size:28px;margin:0 0 4px}h2{font-size:22px;margin:28px 0 8px}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #cbd5e1;padding:8px 12px;text-align:left}
+th{background:#eef2f7}select,button{font:inherit;padding:6px 14px}
+button{border:1px solid #1d4ed8;background:#1d4ed8;color:#fff;border-radius:6px;cursor:pointer}
+button.sub{background:#fff;color:#1d4ed8}#msg{min-height:28px;margin:12px 0;font-weight:bold}
+.ng{color:#b91c1c}.ok{color:#15803d}tr.on{background:#eff6ff}
+</style>
+</head>
+<body>
+<h1>社内研修の申し込み</h1>
+<div>今日: <span id="today"></span>（練習用に固定しています）</div>
+<p><label>申し込む人 <select id="who"></select></label></p>
+<div id="msg" role="status"></div>
+<h2>研修の一覧</h2>
+<table><thead><tr><th>研修</th><th>開催日</th><th>形式</th><th>申し込み／定員</th><th></th></tr></thead><tbody id="courses"></tbody></table>
+<h2 id="title"></h2>
+<table><thead><tr><th>名前</th><th>部署</th><th>状態</th><th></th></tr></thead><tbody id="apps"></tbody></table>
+<script>
+const $ = id => document.getElementById(id);
+let selected = "K01";
+const get = url => fetch(url).then(r => r.json());
+function cell(tr, text) { const td = document.createElement("td"); td.textContent = text; tr.append(td); return td; }
+function button(td, text, cls, fn) { const b = document.createElement("button"); b.textContent = text; b.className = cls; b.onclick = fn; td.append(b, " "); }
+async function post(url, body) {
+  const r = await fetch(url, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body || {})});
+  const d = await r.json();
+  $("msg").className = r.ok ? "ok" : "ng";
+  $("msg").textContent = r.ok ? `受け付けました（${d.status}）` : d.detail;
+  await show();
+}
+async function show() {
+  const courses = await get("/api/courses");
+  $("courses").replaceChildren(...courses.map(c => {
+    const tr = document.createElement("tr"); if (c.code === selected) tr.className = "on";
+    cell(tr, c.name); cell(tr, c.held_on); cell(tr, c.format);
+    cell(tr, `${c.applied}／${c.capacity}` + (c.waiting ? `（キャンセル待ち ${c.waiting}）` : ""));
+    const td = cell(tr, "");
+    button(td, "申し込む", "", () => { selected = c.code; post("/api/applications", {course_code: c.code, employee_code: $("who").value}); });
+    button(td, "申し込みを見る", "sub", () => { selected = c.code; $("msg").textContent = ""; show(); });
+    return tr;
+  }));
+  $("title").textContent = courses.find(c => c.code === selected).name + " の申し込み";
+  const apps = await get(`/api/courses/${selected}/applications`);
+  $("apps").replaceChildren(...apps.map(a => {
+    const tr = document.createElement("tr");
+    cell(tr, a.name); cell(tr, a.dept); cell(tr, a.status + (a.wait_no ? `（${a.wait_no}番目）` : ""));
+    const td = cell(tr, "");
+    if (!a.canceled_on) button(td, "取り消す", "sub", () => post(`/api/applications/${a.id}/cancel`));
+    return tr;
+  }));
+}
+(async () => {
+  $("today").textContent = (await get("/api/today")).today;
+  for (const e of await get("/api/employees")) $("who").add(new Option(`${e.name}（${e.dept}）`, e.code));
+  await show();
+})();
+</script>
+</body>
+</html>
