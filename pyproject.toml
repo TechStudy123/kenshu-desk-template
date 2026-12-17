@@ -1,0 +1,13 @@
+[project]
+name = "kenshu-desk"
+version = "0.1.0"
+description = "社内研修の申し込み"
+requires-python = ">=3.14"
+dependencies = [
+    "fastapi[standard]>=0.165.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.1.1",
+]
